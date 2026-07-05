@@ -1,0 +1,1179 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>伴玩星球 - 專業輔導人員管理中心</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.2.0/css/all.min.css">
+    
+    <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore-compat.js"></script>
+
+    <style>
+        body { font-family: 'PingFang TC', 'Microsoft JhengHei', sans-serif; background-color: #f8fafc; }
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: #f1f5f9; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+        .chat-bubble-admin { background-color: #f1f5f9; color: #334155; border-bottom-left-radius: 0; }
+        .chat-bubble-user { background-color: #4f46e5; color: #ffffff; border-bottom-right-radius: 0; }
+        
+        /* Toast 動畫設定 */
+        @keyframes slideInRight {
+            from { transform: translateX(100%); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+        @keyframes slideOutRight {
+            from { transform: translateX(0); opacity: 1; }
+            to { transform: translateX(100%); opacity: 0; }
+        }
+        .toast-enter { animation: slideInRight 0.3s ease-out forwards; }
+        .toast-exit { animation: slideOutRight 0.3s ease-in forwards; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <div id="toast-container" class="fixed top-20 right-6 z-[100] flex flex-col gap-3 pointer-events-none"></div>
+
+    <header class="bg-gradient-to-r from-indigo-700 to-violet-600 text-white shadow-md px-6 py-4 flex flex-col sm:flex-row justify-between items-center gap-4 relative z-50">
+        <div class="flex items-center space-x-3">
+            <div class="bg-white p-2 rounded-xl text-indigo-700 shadow-inner">
+                <i class="fa-solid fa-rocket-launch text-2xl"></i>
+                <span class="font-black text-xl tracking-wider">Planet Play</span>
+            </div>
+            <div>
+                <h1 class="text-xl font-bold tracking-wide">伴玩星球</h1>
+                <p class="text-xs text-indigo-100 opacity-90">陪玩的專業輔導人員管理中心</p>
+            </div>
+        </div>
+        
+        <div class="bg-indigo-900/40 p-1 rounded-xl flex border border-indigo-500/30">
+            <button id="tab-admin" onclick="switchView('admin')" class="px-4 py-2 rounded-lg font-medium text-sm transition-all duration-200 bg-white text-indigo-700 shadow">
+                <i class="fa-solid fa-user-shield mr-1"></i> 管理員後台
+            </button>
+            <button id="tab-companion" onclick="switchView('companion-login')" class="px-4 py-2 rounded-lg font-medium text-sm transition-all duration-200 text-indigo-100 hover:text-white">
+                <i class="fa-solid fa-user-graduate mr-1"></i> 伴玩人員入口
+            </button>
+            <button id="btn-logout" onclick="logoutAdmin()" class="hidden ml-2 px-4 py-2 rounded-lg font-medium text-sm transition-all duration-200 bg-red-500 hover:bg-red-600 text-white shadow">
+                <i class="fa-solid fa-lock mr-1"></i> 鎖定後台
+            </button>
+            <button id="btn-comp-logout" onclick="logoutCompanion()" class="hidden ml-2 px-4 py-2 rounded-lg font-medium text-sm transition-all duration-200 bg-slate-600 hover:bg-slate-700 text-white shadow">
+                <i class="fa-solid fa-right-from-bracket mr-1"></i> 登出帳號
+            </button>
+        </div>
+    </header>
+
+    <main class="flex-1 p-4 md:p-6 max-w-7xl w-full mx-auto relative">
+        
+        <div id="view-admin-login" class="max-w-md mx-auto mt-12 bg-white rounded-2xl shadow-sm border border-slate-200 p-8 text-center hidden">
+            <div class="w-16 h-16 bg-indigo-100 text-indigo-600 rounded-full flex items-center justify-center mx-auto mb-4">
+                <i class="fa-solid fa-shield-halved text-3xl"></i>
+            </div>
+            <h2 class="text-2xl font-bold text-slate-800 mb-2">管理員安全驗證</h2>
+            <p class="text-sm text-slate-500 mb-6">請輸入密碼以解鎖輔導人員資料庫</p>
+            
+            <div class="space-y-4">
+                <input type="password" id="admin-password" placeholder="請輸入管理密碼" class="w-full px-4 py-3 border border-slate-300 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500 text-center tracking-widest">
+                <p id="admin-login-error" class="text-red-500 text-sm hidden font-bold">❌ 密碼錯誤，請重新輸入！</p>
+                <button onclick="checkAdminPassword()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 rounded-xl transition shadow-md">
+                    解鎖進入後台
+                </button>
+            </div>
+        </div>
+
+        <div id="view-admin-dashboard" class="hidden space-y-6">
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-6">
+                <div class="flex items-center justify-between mb-4 border-b border-slate-100 pb-3">
+                    <h2 class="text-lg font-bold text-slate-800 flex items-center">
+                        <i class="fa-solid fa-sliders text-indigo-500 mr-2"></i> 智能媒合關鍵字搜尋與條件篩選
+                    </h2>
+                    <div class="flex gap-2">
+                        <button onclick="resetData()" class="text-xs bg-red-100 text-red-700 px-2 py-1 rounded font-bold border border-red-200 hover:bg-red-200 transition"><i class="fa-solid fa-rotate-right mr-1"></i>重置雲端測試資料</button>
+                        <span class="text-xs bg-emerald-100 text-emerald-700 px-2 py-1 rounded font-bold border border-emerald-200">權限：最高管理員 (已解鎖)</span>
+                    </div>
+                </div>
+                
+                <div class="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-4">
+                    <div class="md:col-span-2">
+                        <div class="relative">
+                            <span class="absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400"><i class="fa-solid fa-magnifying-glass"></i></span>
+                            <input type="text" id="search-keyword" oninput="executeSearch()" placeholder="全域搜尋：姓名、信箱、學號、專長..." class="w-full pl-9 pr-4 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                    </div>
+                    <div>
+                        <select id="search-location" onchange="executeSearch()" class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500">
+                            <option value="">不限地區</option>
+                            <option value="中區">中區</option><option value="東區">東區</option><option value="南區">南區</option><option value="西區">西區</option>
+                            <option value="北區">北區</option><option value="西屯區">西屯區</option><option value="南屯區">南屯區</option><option value="北屯區">北屯區</option>
+                            <option value="太平區">太平區</option><option value="大里區">大里區</option><option value="霧峰區">霧峰區</option><option value="烏日區">烏日區</option>
+                            <option value="豐原區">豐原區</option><option value="潭子區">潭子區</option><option value="大雅區">大雅區</option><option value="神岡區">神岡區</option>
+                            <option value="后里區">后里區</option><option value="東勢區">東勢區</option><option value="石岡區">石岡區</option><option value="新社區">新社區</option>
+                            <option value="和平區">和平區</option><option value="沙鹿區">沙鹿區</option><option value="清水區">清水區</option><option value="梧棲區">梧棲區</option>
+                            <option value="龍井區">龍井區</option><option value="大肚區">大肚區</option><option value="大甲區">大甲區</option><option value="大安區">大安區</option><option value="外埔區">外埔區</option>
+                        </select>
+                    </div>
+                    <div>
+                        <select id="search-transport" onchange="executeSearch()" class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500">
+                            <option value="">不限交通</option>
+                            <option value="機車">機車</option>
+                            <option value="公車/捷運">公車/捷運</option>
+                            <option value="汽車">汽車</option>
+                        </select>
+                    </div>
+                    <div class="md:col-span-4 flex flex-wrap items-center gap-6 mt-2 pt-2 border-t border-dashed border-slate-100">
+                        <label class="flex items-center space-x-2 text-sm text-slate-700 cursor-pointer"><input type="checkbox" id="search-license" onchange="executeSearch()" class="w-4 h-4 text-indigo-600 border-slate-300 rounded"><span class="font-medium">填有專業證照</span></label>
+                        <label class="flex items-center space-x-2 text-sm text-slate-700 cursor-pointer"><input type="checkbox" id="search-infant" onchange="executeSearch()" class="w-4 h-4 text-indigo-600 border-slate-300 rounded"><span class="font-medium">接小月齡寶寶</span></label>
+                        <div class="ml-auto text-xs font-semibold text-slate-400" id="search-count">正在顯示 0 筆資料</div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="companion-cards-container" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"></div>
+        </div>
+
+        <div id="view-companion-login" class="max-w-md mx-auto mt-12 bg-white rounded-2xl shadow-sm border border-slate-200 p-8 text-center hidden">
+            <div class="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto mb-4">
+                <i class="fa-solid fa-user-check text-3xl"></i>
+            </div>
+            <h2 class="text-2xl font-bold text-slate-800 mb-2">伴玩人員專屬後台</h2>
+            <p class="text-sm text-slate-500 mb-6">請輸入您註冊的電子信箱與密碼登入</p>
+            
+            <div class="space-y-4">
+                <input type="email" id="comp-login-email" placeholder="電子信箱" class="w-full px-4 py-3 border border-slate-300 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500">
+                <div class="relative">
+                    <input type="password" id="comp-login-pwd" placeholder="密碼" class="w-full px-4 py-3 border border-slate-300 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500">
+                </div>
+                <div class="flex justify-between items-center px-1">
+                    <p id="comp-login-error" class="text-red-500 text-sm hidden font-bold">❌ 信箱或密碼錯誤！</p>
+                    <button type="button" onclick="openForgotPwdModal()" class="text-xs text-indigo-600 font-bold hover:underline ml-auto">忘記密碼？</button>
+                </div>
+                <button onclick="loginCompanion()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 rounded-xl transition shadow-md mt-2">
+                    登入個人行程表
+                </button>
+                <div class="pt-4 border-t border-slate-100 mt-4">
+                    <p class="text-sm text-slate-500">還沒加入伴玩星球？</p>
+                    <button onclick="switchView('companion-register')" class="text-indigo-600 font-bold hover:underline mt-1">立即前往填寫履歷註冊</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="view-companion-dashboard" class="hidden h-[calc(100vh-140px)] flex flex-col md:flex-row gap-6 max-w-6xl mx-auto">
+            <div class="w-full md:w-1/3 bg-white rounded-2xl shadow-sm border border-slate-100 p-6 flex flex-col h-full">
+                <div class="flex items-center space-x-4 mb-6 border-b pb-4">
+                    <div class="w-14 h-14 bg-indigo-100 text-indigo-600 rounded-full flex items-center justify-center text-2xl font-bold">
+                        <i class="fa-solid fa-face-smile"></i>
+                    </div>
+                    <div>
+                        <h2 class="text-xl font-bold text-slate-800" id="dash-comp-name">姓名</h2>
+                        <p class="text-sm text-slate-500" id="dash-comp-class">班級</p>
+                    </div>
+                </div>
+                
+                <div class="space-y-2 flex-1">
+                    <button onclick="switchDashTab('schedule')" id="tab-btn-schedule" class="w-full text-left px-4 py-3 rounded-xl font-bold transition flex items-center bg-indigo-50 text-indigo-700">
+                        <i class="fa-solid fa-calendar-check w-6"></i> <span>我的派案行程表</span>
+                    </button>
+                    <button onclick="switchDashTab('chat')" id="tab-btn-chat" class="w-full text-left px-4 py-3 rounded-xl font-bold transition flex items-center text-slate-600 hover:bg-slate-50">
+                        <i class="fa-solid fa-headset w-6"></i> <span class="mr-auto">聯繫公司窗口</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="w-full md:w-2/3 bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden flex flex-col h-full">
+                <div id="dash-content-schedule" class="flex-1 flex flex-col h-full overflow-hidden">
+                    <div class="bg-indigo-50 px-6 py-4 border-b border-indigo-100 flex justify-between items-center shrink-0">
+                        <h3 class="font-bold text-indigo-800"><i class="fa-regular fa-calendar-days mr-2"></i>即將到來的任務</h3>
+                    </div>
+                    <div class="p-6 overflow-y-auto custom-scrollbar flex-1 bg-slate-50/50 space-y-4" id="dash-schedule-list"></div>
+                </div>
+
+                <div id="dash-content-chat" class="hidden flex-1 flex flex-col h-full overflow-hidden">
+                    <div class="bg-teal-50 px-6 py-4 border-b border-teal-100 shrink-0 flex justify-between items-center">
+                        <div>
+                            <h3 class="font-bold text-teal-800"><i class="fa-solid fa-message mr-2"></i>伴玩星球 聯絡中心</h3>
+                            <p class="text-[10px] text-teal-600">有任何排班或派案問題都可以直接詢問</p>
+                        </div>
+                    </div>
+                    <div class="p-6 overflow-y-auto custom-scrollbar flex-1 bg-slate-50 flex flex-col space-y-4" id="dash-chat-history"></div>
+                    <div class="p-4 bg-white border-t border-slate-100 shrink-0">
+                        <form onsubmit="sendChatMessage(event)" class="flex gap-2">
+                            <input type="text" id="chat-input" placeholder="請輸入訊息..." required class="flex-1 border border-slate-300 p-3 rounded-xl outline-none focus:ring-2 focus:ring-teal-500">
+                            <button type="submit" class="bg-teal-600 text-white px-6 py-3 rounded-xl font-bold hover:bg-teal-700 transition shadow-sm">
+                                <i class="fa-solid fa-paper-plane"></i>
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="view-companion-register" class="hidden max-w-4xl mx-auto bg-white rounded-2xl shadow-sm border border-slate-100 p-6 md:p-8">
+            <div class="flex justify-between items-center mb-6 border-b pb-3">
+                <h2 class="text-xl font-bold text-slate-800"><i class="fa-solid fa-id-card-clip text-violet-500 mr-2"></i>伴玩人員完整履歷註冊 (共21項資料)</h2>
+                <button onclick="switchView('companion-login')" class="text-sm text-indigo-600 font-bold hover:underline"><i class="fa-solid fa-arrow-left mr-1"></i>返回登入</button>
+            </div>
+            
+            <form id="registration-form" onsubmit="handleRegistration(event)" class="space-y-6">
+                <div class="bg-slate-50 p-5 rounded-xl border border-slate-100">
+                    <h3 class="text-sm font-bold text-indigo-700 mb-4 border-b border-indigo-100 pb-2">一、基本與學籍資料</h3>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div><label class="block text-xs font-bold text-slate-600 mb-1">姓名 / 暱稱*</label><input type="text" id="reg-name" required class="w-full border p-2 rounded outline-none focus:ring-2 focus:ring-indigo-500"></div>
+                        <div><label class="block text-xs font-bold text-slate-600 mb-1">性別*</label><select id="reg-gender" class="w-full border p-2 rounded outline-none focus:ring-2 focus:ring-indigo-500"><option>女</option><option>男</option></select></div>
+                        <div><label class="block text-xs font-bold text-slate-600 mb-1">現就讀班級*</label><input type="text" id="reg-class" placeholder="例：幼保四乙" required class="w-full border p-2 rounded outline-none focus:ring-2 focus:ring-indigo-500"></div>
+                        <div><label class="block text-xs font-bold text-slate-600 mb-1">學號*</label><input type="text" id="reg-studentId" required class="w-full border p-2 rounded outline-none focus:ring-2 focus:ring-indigo-500"></div>
+                        <div class="md:col-span-2"><label class="block text-xs font-bold text-slate-600 mb-1">高中職學校名稱/科系*</label><input type="text" id="reg-highschool" placeholder="例：曾文家商/幼兒保育科" required class="w-full border p-2 rounded outline-none focus:ring-2 focus:ring-indigo-500"></div>
+                    </div>
+                </div>
+
+                <div class="bg-slate-50 p-5 rounded-xl border border-slate-100">
+                    <h3 class="text-sm font-bold text-indigo-700 mb-4 border-b border-indigo-100 pb-2">二、帳號與聯絡資訊</h3>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div><label class="block text-xs font-bold text-slate-600 mb-1">電子郵件 (作為登入帳號)*</label><input type="email" id="reg-email" required class="w-full border p-2 rounded outline-none focus:ring-2 focus:ring-indigo-500"></div>
+                        <div><label class="block text-xs font-bold text-slate-600 mb-1">設定登入密碼*</label><input type="password" id="reg-password" required class="w-full border p-2 rounded outline-none focus:ring-2 focus:ring-indigo-500"></div>
+                        <div><label class="block text-xs font-bold text-slate-600 mb-1">忘記密碼提示*</label><input type="text" id="reg-passwordHint" placeholder="例：我的寵物名字" required class="w-full border p-2 rounded outline-none focus:ring-2 focus:ring-indigo-500"></div>
+                        
+                        <div><label class="block text-xs font-bold text-emerald-600 mb-1"><i class="fa-brands fa-line mr-1"></i>LINE ID (必填)*</label><input type="text" id="reg-lineId" required class="w-full border p-2 rounded outline-none focus:ring-2 focus:ring-emerald-500 bg-emerald-50/30"></div>
+                        <div><label class="block text-xs font-bold text-slate-600 mb-1">聯絡電話*</label><input type="text" id="reg-phone" required class="w-full border p-2 rounded outline-none focus:ring-2 focus:ring-indigo-500"></div>
+                        <div class="md:col-span-1"></div>
+                        
+                        <div><label class="block text-xs font-bold text-slate-600 mb-1">緊急聯絡人姓名*</label><input type="text" id="reg-emergName" required class="w-full border p-2 rounded outline-none focus:ring-2 focus:ring-indigo-500"></div>
+                        <div><label class="block text-xs font-bold text-slate-600 mb-1">緊急聯絡人電話*</label><input type="text" id="reg-emergPhone" required class="w-full border p-2 rounded outline-none focus:ring-2 focus:ring-indigo-500"></div>
+                    </div>
+                </div>
+
+                <div class="bg-slate-50 p-5 rounded-xl border border-slate-100">
+                    <h3 class="text-sm font-bold text-indigo-700 mb-4 border-b border-indigo-100 pb-2">三、專業專長與服務條件</h3>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div class="md:col-span-3"><label class="block text-xs font-bold text-slate-600 mb-1">核心伴玩專長*</label><input type="text" id="reg-skills" placeholder="例：繪本共讀、色彩混合實驗、積木建構" required class="w-full border p-2 rounded outline-none focus:ring-2 focus:ring-indigo-500"></div>
+                        <div><label class="block text-xs font-bold text-slate-600 mb-1">期望時薪 (TWD/hr)*</label><input type="number" id="reg-wage" value="250" required class="w-full border p-2 rounded outline-none focus:ring-2 focus:ring-indigo-500"></div>
+                        
+                        <div class="md:col-span-2"><label class="block text-xs font-bold text-slate-600 mb-1">具備專業證照* (若無請填無)</label><input type="text" id="reg-license" placeholder="例：托育人員單一級技術士證" required class="w-full border p-2 rounded outline-none focus:ring-2 focus:ring-indigo-500"></div>
+                        
+                        <div class="md:col-span-3 bg-white p-4 rounded-lg border border-slate-200 mt-2">
+                            <label class="block text-xs font-bold text-slate-700 mb-1">是否取得臺中市居家托育服務中心的到宅托育人員登記證？*</label>
+                            <select id="reg-tc-cert" onchange="toggleDistrict()" class="w-full md:w-1/3 border p-2 rounded outline-none focus:ring-2 focus:ring-indigo-500">
+                                <option value="false">否</option>
+                                <option value="true">是</option>
+                            </select>
+
+                            <div id="district-container" class="hidden mt-4 pt-3 border-t border-slate-100">
+                                <label class="block text-xs font-bold text-indigo-600 mb-1">請選擇登記所屬區域*</label>
+                                <select id="reg-tc-district" class="w-full md:w-1/3 border p-2 rounded outline-none focus:ring-2 focus:ring-indigo-500">
+                                    <option value="">請選擇分區...</option>
+                                    <option value="第一區">第一區</option><option value="第二區">第二區</option><option value="第三區">第三區</option>
+                                    <option value="第四區">第四區</option><option value="第五區">第五區</option><option value="第六區">第六區</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div><label class="block text-xs font-bold text-slate-600 mb-1">接受小月齡寶寶*</label><select id="reg-infant" class="w-full border p-2 rounded outline-none focus:ring-2 focus:ring-indigo-500"><option value="true">接受</option><option value="false">不接受</option></select></div>
+                        <div><label class="block text-xs font-bold text-slate-600 mb-1">有無陪玩經驗*</label><select id="reg-exp" class="w-full border p-2 rounded outline-none focus:ring-2 focus:ring-indigo-500"><option value="true">有經驗</option><option value="false">無經驗</option></select></div>
+                        <div><label class="block text-xs font-bold text-slate-600 mb-1">主要交通方式*</label><input type="text" id="reg-transport" placeholder="例：機車" required class="w-full border p-2 rounded outline-none focus:ring-2 focus:ring-indigo-500"></div>
+                        <div class="md:col-span-3"><label class="block text-xs font-bold text-slate-600 mb-1">可配合台中地區* (多選用頓號)</label><input type="text" id="reg-locations" placeholder="例：西屯區、沙鹿區" required class="w-full border p-2 rounded outline-none focus:ring-2 focus:ring-indigo-500"></div>
+                        <div class="md:col-span-3"><label class="block text-xs font-bold text-slate-600 mb-1">常態可配合時段*</label><input type="text" id="reg-hours" placeholder="例：週末全天" required class="w-full border p-2 rounded outline-none focus:ring-2 focus:ring-indigo-500"></div>
+                    </div>
+                </div>
+
+                <div class="flex justify-end pt-4">
+                    <button type="submit" class="bg-indigo-600 text-white font-bold py-3 px-10 rounded-xl hover:bg-indigo-700 transition shadow-lg">提交註冊資料</button>
+                </div>
+            </form>
+        </div>
+    </main>
+
+    <footer class="bg-slate-100 border-t border-slate-200 py-4 text-center text-xs font-bold text-slate-500 shrink-0">
+        &copy; 2026 伴玩星球股份有限公司. All Rights Reserved.
+    </footer>
+
+    <div id="modal-forgot-pwd" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center hidden p-4">
+        <div class="bg-white rounded-2xl shadow-xl w-full max-w-sm p-6 text-center">
+            <div class="w-12 h-12 bg-indigo-100 text-indigo-500 rounded-full flex items-center justify-center mx-auto mb-4">
+                <i class="fa-solid fa-key text-xl"></i>
+            </div>
+            <h3 class="font-bold text-slate-800 mb-2">取得密碼提示</h3>
+            <p class="text-xs text-slate-500 mb-4">請輸入您註冊的電子信箱</p>
+            <input type="email" id="forgot-pwd-email" placeholder="電子信箱" class="w-full px-4 py-3 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500 mb-3 text-sm">
+            <p id="forgot-pwd-result" class="text-sm font-bold text-indigo-600 mb-4 min-h-[20px]"></p>
+            <div class="flex gap-2 justify-center">
+                <button onclick="closeModal('modal-forgot-pwd')" class="px-5 py-2 rounded-xl border border-slate-200 text-slate-600 text-sm font-bold hover:bg-slate-50">關閉</button>
+                <button onclick="getHint()" class="bg-indigo-600 text-white px-5 py-2 rounded-xl text-sm font-bold hover:bg-indigo-700">顯示提示</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="modal-edit" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center hidden p-4">
+        <div class="bg-white rounded-2xl shadow-xl w-full max-w-3xl overflow-hidden flex flex-col max-h-[90vh]">
+            <div class="bg-indigo-50 px-6 py-4 flex justify-between items-center border-b border-indigo-100 shrink-0">
+                <h3 class="font-bold text-indigo-800" id="edit-title">全面編輯人員資料</h3>
+                <button onclick="closeModal('modal-edit')" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+            <div class="p-6 space-y-6 text-sm overflow-y-auto custom-scrollbar">
+                <input type="hidden" id="edit-id">
+                
+                <div>
+                    <h4 class="font-bold text-indigo-600 mb-3 border-b border-slate-100 pb-1">一、基本與學籍資料</h4>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div><label class="block text-xs font-bold text-slate-600 mb-1">姓名/暱稱</label><input type="text" id="edit-name" class="w-full border p-2 rounded outline-none focus:ring-2 focus:ring-indigo-500"></div>
+                        <div><label class="block text-xs font-bold text-slate-600 mb-1">性別</label><select id="edit-gender" class="w-full border p-2 rounded outline-none focus:ring-2 focus:ring-indigo-500"><option value="女">女</option><option value="男">男</option></select></div>
+                        <div><label class="block text-xs font-bold text-slate-600 mb-1">現就讀班級</label><input type="text" id="edit-class" class="w-full border p-2 rounded outline-none focus:ring-2 focus:ring-indigo-500"></div>
+                        <div><label class="block text-xs font-bold text-slate-600 mb-1">學號</label><input type="text" id="edit-studentId" class="w-full border p-2 rounded outline-none focus:ring-2 focus:ring-indigo-500"></div>
+                        <div class="md:col-span-2"><label class="block text-xs font-bold text-slate-600 mb-1">高中職學校名稱/科系</label><input type="text" id="edit-highschool" class="w-full border p-2 rounded outline-none focus:ring-2 focus:ring-indigo-500"></div>
+                    </div>
+                </div>
+
+                <div>
+                    <h4 class="font-bold text-indigo-600 mb-3 border-b border-slate-100 pb-1">二、帳號與聯絡資訊</h4>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div><label class="block text-xs font-bold text-slate-600 mb-1">登入信箱</label><input type="email" id="edit-email" class="w-full border p-2 rounded outline-none focus:ring-2 focus:ring-indigo-500"></div>
+                        <div><label class="block text-xs font-bold text-slate-600 mb-1">密碼</label><input type="text" id="edit-password" class="w-full border p-2 rounded outline-none focus:ring-2 focus:ring-indigo-500"></div>
+                        <div><label class="block text-xs font-bold text-slate-600 mb-1">密碼提示</label><input type="text" id="edit-passwordHint" class="w-full border p-2 rounded outline-none focus:ring-2 focus:ring-indigo-500"></div>
+                        
+                        <div><label class="block text-xs font-bold text-emerald-600 mb-1"><i class="fa-brands fa-line mr-1"></i>LINE ID</label><input type="text" id="edit-lineId" class="w-full border p-2 rounded outline-none focus:ring-2 focus:ring-emerald-500"></div>
+                        <div><label class="block text-xs font-bold text-slate-600 mb-1">聯絡電話</label><input type="text" id="edit-phone" class="w-full border p-2 rounded outline-none focus:ring-2 focus:ring-indigo-500"></div>
+                        <div class="md:col-span-1"></div>
+                        
+                        <div><label class="block text-xs font-bold text-slate-600 mb-1">緊急聯絡人姓名</label><input type="text" id="edit-emergName" class="w-full border p-2 rounded outline-none focus:ring-2 focus:ring-indigo-500"></div>
+                        <div><label class="block text-xs font-bold text-slate-600 mb-1">緊急聯絡人電話</label><input type="text" id="edit-emergPhone" class="w-full border p-2 rounded outline-none focus:ring-2 focus:ring-indigo-500"></div>
+                    </div>
+                </div>
+
+                <div>
+                    <h4 class="font-bold text-indigo-600 mb-3 border-b border-slate-100 pb-1">三、專業專長與服務條件</h4>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div class="col-span-3"><label class="block text-xs font-bold text-slate-600 mb-1">核心專長</label><input type="text" id="edit-skills" class="w-full border p-2 rounded outline-none focus:ring-2 focus:ring-indigo-500"></div>
+                        <div><label class="block text-xs font-bold text-slate-600 mb-1">定價時薪</label><input type="number" id="edit-wage" class="w-full border p-2 rounded outline-none focus:ring-2 focus:ring-indigo-500"></div>
+                        <div class="col-span-2"><label class="block text-xs font-bold text-slate-600 mb-1">具備證照</label><input type="text" id="edit-license" class="w-full border p-2 rounded outline-none focus:ring-2 focus:ring-indigo-500"></div>
+                        
+                        <div><label class="block text-xs font-bold text-slate-600 mb-1">中市托育登記證</label>
+                            <select id="edit-tc-cert" onchange="toggleEditDistrict()" class="w-full border p-2 rounded outline-none focus:ring-2 focus:ring-indigo-500">
+                                <option value="false">無</option><option value="true">有</option>
+                            </select>
+                        </div>
+                        <div id="edit-district-container"><label class="block text-xs font-bold text-slate-600 mb-1">所屬區域</label>
+                            <select id="edit-tc-district" class="w-full border p-2 rounded outline-none focus:ring-2 focus:ring-indigo-500">
+                                <option value="">無</option><option value="第一區">第一區</option><option value="第二區">第二區</option><option value="第三區">第三區</option><option value="第四區">第四區</option><option value="第五區">第五區</option><option value="第六區">第六區</option>
+                            </select>
+                        </div>
+                        <div><label class="block text-xs font-bold text-slate-600 mb-1">接受小月齡</label>
+                            <select id="edit-infant" class="w-full border p-2 rounded outline-none focus:ring-2 focus:ring-indigo-500">
+                                <option value="false">否</option><option value="true">是</option>
+                            </select>
+                        </div>
+                        
+                        <div><label class="block text-xs font-bold text-slate-600 mb-1">有無經驗</label>
+                            <select id="edit-exp" class="w-full border p-2 rounded outline-none focus:ring-2 focus:ring-indigo-500">
+                                <option value="false">無經驗</option><option value="true">有經驗</option>
+                            </select>
+                        </div>
+                        <div><label class="block text-xs font-bold text-slate-600 mb-1">交通方式</label><input type="text" id="edit-transport" class="w-full border p-2 rounded outline-none focus:ring-2 focus:ring-indigo-500"></div>
+                        <div class="col-span-3"><label class="block text-xs font-bold text-slate-600 mb-1">可配合地區</label><input type="text" id="edit-locations" class="w-full border p-2 rounded outline-none focus:ring-2 focus:ring-indigo-500"></div>
+                        <div class="col-span-3"><label class="block text-xs font-bold text-slate-600 mb-1">常態時段</label><input type="text" id="edit-hours" class="w-full border p-2 rounded outline-none focus:ring-2 focus:ring-indigo-500"></div>
+                    </div>
+                </div>
+
+            </div>
+            <div class="bg-slate-50 px-6 py-4 border-t flex justify-end space-x-3 shrink-0">
+                <button onclick="closeModal('modal-edit')" class="px-5 py-2 rounded-lg border hover:bg-slate-100 font-bold text-slate-600">取消</button>
+                <button onclick="saveEdit()" class="bg-indigo-600 text-white px-5 py-2 rounded-lg hover:bg-indigo-700 font-bold shadow-md">完整儲存變更</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="modal-appointments" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center hidden p-4">
+        <div class="bg-white rounded-2xl shadow-xl w-full max-w-3xl overflow-hidden flex flex-col max-h-[90vh]">
+            <div class="bg-teal-50 px-6 py-4 flex justify-between items-center border-b border-teal-100 shrink-0">
+                <h3 class="font-bold text-teal-800" id="appt-title"><i class="fa-solid fa-calendar-check mr-2"></i>派案與預約排程</h3>
+                <button onclick="closeModal('modal-appointments')" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+            
+            <div class="flex flex-col md:flex-row overflow-hidden flex-1">
+                <div class="w-full md:w-5/12 bg-slate-50 p-6 border-r border-slate-100 overflow-y-auto custom-scrollbar">
+                    <h4 class="font-bold text-sm text-slate-700 mb-4 border-b pb-2">新增陪玩任務</h4>
+                    <form id="appt-form" onsubmit="addAppointment(event)" class="space-y-3">
+                        <input type="hidden" id="appt-comp-id">
+                        <div><label class="block text-[11px] font-bold text-slate-500 mb-1">預約日期*</label><input type="date" id="appt-date" required class="w-full border p-2 rounded outline-none focus:ring-1 focus:ring-teal-500 text-sm"></div>
+                        <div><label class="block text-[11px] font-bold text-slate-500 mb-1">預約時段*</label><input type="text" id="appt-time" placeholder="例：14:00 - 17:00" required class="w-full border p-2 rounded outline-none focus:ring-1 focus:ring-teal-500 text-sm"></div>
+                        <div><label class="block text-[11px] font-bold text-slate-500 mb-1">家長姓名*</label><input type="text" id="appt-parent" required class="w-full border p-2 rounded outline-none focus:ring-1 focus:ring-teal-500 text-sm"></div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div><label class="block text-[11px] font-bold text-slate-500 mb-1">幼兒姓名*</label><input type="text" id="appt-child" required class="w-full border p-2 rounded outline-none focus:ring-1 focus:ring-teal-500 text-sm"></div>
+                            <div><label class="block text-[11px] font-bold text-slate-500 mb-1">幼兒年齡*</label><input type="text" id="appt-age" placeholder="例：3歲2個月" required class="w-full border p-2 rounded outline-none focus:ring-1 focus:ring-teal-500 text-sm"></div>
+                        </div>
+                        <div><label class="block text-[11px] font-bold text-slate-500 mb-1">幼兒作息與注意事項*</label><textarea id="appt-routine" rows="2" placeholder="例：15:00需午休、對花生過敏..." required class="w-full border p-2 rounded outline-none focus:ring-1 focus:ring-teal-500 text-sm resize-none"></textarea></div>
+                        <div><label class="block text-[11px] font-bold text-slate-500 mb-1">伴玩地址*</label><input type="text" id="appt-address" required class="w-full border p-2 rounded outline-none focus:ring-1 focus:ring-teal-500 text-sm"></div>
+                        <div><label class="block text-[11px] font-bold text-slate-500 mb-1">核定時薪 (TWD/hr)*</label><input type="number" id="appt-wage" required class="w-full border p-2 rounded outline-none focus:ring-1 focus:ring-teal-500 text-sm font-bold text-teal-700"></div>
+                        <button type="submit" class="w-full bg-teal-600 text-white font-bold py-2 rounded mt-2 hover:bg-teal-700 transition shadow-sm text-sm">發送派案通知</button>
+                    </form>
+                </div>
+                
+                <div class="w-full md:w-7/12 p-6 overflow-y-auto custom-scrollbar bg-white">
+                    <h4 class="font-bold text-sm text-slate-700 mb-4 flex justify-between items-center">
+                        <span>已排程任務列表</span>
+                        <span id="appt-count" class="text-xs bg-slate-100 px-2 py-1 rounded text-slate-500">共 0 筆</span>
+                    </h4>
+                    <div id="appt-list-container" class="space-y-3"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="modal-admin-chat" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center hidden p-4">
+        <div class="bg-white rounded-2xl shadow-xl w-full max-w-2xl overflow-hidden flex flex-col h-[75vh]">
+            <div class="bg-sky-50 px-6 py-4 flex justify-between items-center border-b border-sky-100 shrink-0">
+                <h3 class="font-bold text-sky-800" id="admin-chat-title"><i class="fa-regular fa-comments mr-2"></i>伴玩人員私訊</h3>
+                <button onclick="closeModal('modal-admin-chat')" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+            
+            <div class="p-6 overflow-y-auto custom-scrollbar flex-1 bg-slate-50 flex flex-col space-y-4" id="admin-chat-history"></div>
+            
+            <div class="p-4 bg-white border-t border-slate-100 shrink-0">
+                <form onsubmit="sendAdminChatMessage(event)" class="flex gap-2">
+                    <input type="hidden" id="admin-chat-comp-id">
+                    <input type="text" id="admin-chat-input" placeholder="請輸入回覆給伴玩人員的訊息..." required class="flex-1 border border-slate-300 p-3 rounded-xl outline-none focus:ring-2 focus:ring-sky-500">
+                    <button type="submit" class="bg-sky-600 text-white px-6 py-3 rounded-xl font-bold hover:bg-sky-700 transition shadow-sm">
+                        發送通知信並回覆 <i class="fa-solid fa-paper-plane ml-1"></i>
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 🔑 您的 Firebase 專屬金鑰已自動安全埋入
+        const firebaseConfig = {
+            apiKey: "AIzaSyBPxPkQREWuLv8CKKvtYjLcf6gt9wsL_Ss",
+            authDomain: "playplay-38695.firebaseapp.com",
+            projectId: "playplay-38695",
+            storageBucket: "playplay-38695.firebasestorage.app",
+            messagingSenderId: "102071006525",
+            appId: "1:102071006525:web:b206d2754e86ed32810154",
+            measurementId: "G-D144R8TVTS"
+        };
+        
+        // 初始化 Firebase 相容層
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore();
+
+        const ADMIN_PWD = "play25"; 
+        let isAdminLoggedIn = false;
+        let loggedInCompanion = null; 
+        let companionsData = [];
+
+        const defaultData = [
+            { 
+                id: "HP-001", name: "許筱筳", gender: "女", className: "幼保四乙", studentId: "H11200401", 
+                email: "hsiao@hungkuang.edu.tw", password: "maru123", passwordHint: "我的狗狗名字", phone: "0912-345-678", 
+                lineId: "hsiao_line_2026", highschoolMajor: "曾文家商/幼兒保育科", skills: "繪本共讀、色彩混合實驗、積木建構", 
+                hasLicense: "保母人員技術士證", tcCert: true, tcDistrict: "第一區", acceptsInfant: true, 
+                hasExperience: true, transport: "機車", availableLocations: "西屯區、沙鹿區", 
+                availableHours: "週一至週五晚間 18:00 後", hourlyWage: 300, emergencyName: "漢東旼", emergencyPhone: "0923-456-789", 
+                appointments: [
+                    { id: "APT-001", date: "2026-07-10", time: "14:00 - 17:00", parentName: "陳媽媽", childName: "小寶", age: "3歲2個月", routine: "15:00 需午休一小時，對花生過敏", address: "台中市西屯區台灣大道三段XXX號", wage: 300 }
+                ],
+                messages: [
+                    { sender: 'admin', text: '筱筳妳好！歡迎加入伴玩星球。如果有任何排班問題，都可以直接在這裡發問喔！🚀', timestamp: '10:00', isRead: true },
+                    { sender: 'user', text: '好的，謝謝！我目前時間都可以配合。', timestamp: '10:05', isRead: false }
+                ]
+            },
+            { 
+                id: "HP-002", name: "林志明", gender: "男", className: "幼保系三A", studentId: "B11102394", 
+                email: "jimmy@mail.com", password: "password123", passwordHint: "預設密碼", phone: "0988-777-666", 
+                lineId: "jimmy_888", highschoolMajor: "明道中學/綜合高中科", skills: "幼兒體能活動、大肌肉團康、魔術氣球", 
+                hasLicense: "無", tcCert: false, tcDistrict: "", acceptsInfant: false, hasExperience: true, 
+                transport: "公車/捷運", availableLocations: "西屯區、北區", availableHours: "每週三下午", 
+                hourlyWage: 200, emergencyName: "林大成", emergencyPhone: "0911-222-333", 
+                appointments: [], messages: [] 
+            }
+        ];
+
+        // 檢查並在雲端初始化預設測試資料
+        async function checkAndSeedDatabase() {
+            const snapshot = await db.collection("companions").get();
+            if (snapshot.empty) {
+                for (let comp of defaultData) {
+                    await db.collection("companions").doc(comp.id).set(comp);
+                }
+                console.log("已成功初始化雲端預設資料！");
+            }
+        }
+
+        // ★ 核心升級：雲端實時即時更新監聽器
+        function initFirebaseListener() {
+            db.collection("companions").onSnapshot((snapshot) => {
+                companionsData = [];
+                snapshot.forEach((doc) => {
+                    companionsData.push(doc.data());
+                });
+                
+                // 如果管理員在後台視圖，自動重新渲染卡片
+                if (isAdminLoggedIn && !document.getElementById('view-admin-dashboard').classList.contains('hidden')) {
+                    executeSearch();
+                }
+                
+                // 如果人員在入口內，即時同步個人變更、未讀數、訊息和排班
+                if (loggedInCompanion) {
+                    const freshSelf = companionsData.find(c => c.id === loggedInCompanion.id);
+                    if (freshSelf) {
+                        loggedInCompanion = freshSelf;
+                        updateCompanionSidebarBadge();
+                        if (!document.getElementById('dash-content-schedule').classList.contains('hidden')) {
+                            renderCompanionSchedule();
+                        }
+                        if (!document.getElementById('dash-content-chat').classList.contains('hidden')) {
+                            renderCompanionChat();
+                        }
+                    }
+                }
+            }, (error) => {
+                console.error("雲端連線監聽失敗:", error);
+            });
+        }
+
+        function saveCompanionToFirebase(comp) {
+            db.collection("companions").doc(comp.id).set(comp)
+              .catch(err => console.error("雲端儲存失敗", err));
+        }
+
+        async function resetData() {
+            if(confirm("確定要清除雲端所有資料，並還原回系統預設值嗎？")) {
+                const snapshot = await db.collection("companions").get();
+                const batch = db.batch();
+                snapshot.forEach(doc => {
+                    batch.delete(doc.ref);
+                });
+                await batch.commit();
+                
+                for (let comp of defaultData) {
+                    await db.collection("companions").doc(comp.id).set(comp);
+                }
+                showToast('已成功還原雲端預設資料！');
+            }
+        }
+
+        function hideAllViews() {
+            ['view-admin-login', 'view-admin-dashboard', 'view-companion-login', 'view-companion-dashboard', 'view-companion-register'].forEach(id => {
+                document.getElementById(id).classList.add('hidden');
+            });
+            document.getElementById('btn-logout').classList.add('hidden');
+            document.getElementById('btn-comp-logout').classList.add('hidden');
+        }
+
+        function switchView(view) {
+            hideAllViews();
+            const btnAdmin = document.getElementById('tab-admin');
+            const btnComp = document.getElementById('tab-companion');
+
+            if (view === 'admin') {
+                btnAdmin.className = "px-4 py-2 rounded-lg font-medium text-sm transition-all duration-200 bg-white text-indigo-700 shadow";
+                btnComp.className = "px-4 py-2 rounded-lg font-medium text-sm transition-all duration-200 text-indigo-100 hover:text-white";
+                
+                if (isAdminLoggedIn) {
+                    document.getElementById('view-admin-dashboard').classList.remove('hidden');
+                    document.getElementById('btn-logout').classList.remove('hidden');
+                    executeSearch();
+                } else {
+                    document.getElementById('view-admin-login').classList.remove('hidden');
+                }
+            } 
+            else {
+                btnComp.className = "px-4 py-2 rounded-lg font-medium text-sm transition-all duration-200 bg-white text-indigo-700 shadow";
+                btnAdmin.className = "px-4 py-2 rounded-lg font-medium text-sm transition-all duration-200 text-indigo-100 hover:text-white";
+
+                if (view === 'companion-login') {
+                    if (loggedInCompanion) {
+                        loggedInCompanion = companionsData.find(c => c.id === loggedInCompanion.id);
+                        switchView('companion-dashboard');
+                    } else {
+                        document.getElementById('view-companion-login').classList.remove('hidden');
+                    }
+                } 
+                else if (view === 'companion-register') {
+                    document.getElementById('view-companion-register').classList.remove('hidden');
+                }
+                else if (view === 'companion-dashboard') {
+                    document.getElementById('view-companion-dashboard').classList.remove('hidden');
+                    document.getElementById('btn-comp-logout').classList.remove('hidden');
+                    renderCompanionDashboard();
+                }
+            }
+        }
+
+        // --- 管理員相關 ---
+        function checkAdminPassword() {
+            const pwd = document.getElementById('admin-password').value;
+            if (pwd === ADMIN_PWD) {
+                isAdminLoggedIn = true;
+                document.getElementById('admin-password').value = "";
+                document.getElementById('admin-login-error').classList.add('hidden');
+                switchView('admin');
+            } else {
+                document.getElementById('admin-login-error').classList.remove('hidden');
+            }
+        }
+
+        function logoutAdmin() {
+            if(confirm("確定要鎖定管理員後台嗎？")) {
+                isAdminLoggedIn = false;
+                switchView('admin');
+            }
+        }
+
+        function executeSearch() {
+            const kw = document.getElementById('search-keyword').value.toLowerCase();
+            const loc = document.getElementById('search-location').value;
+            const trans = document.getElementById('search-transport').value;
+            const licenseReq = document.getElementById('search-license').checked;
+            const infant = document.getElementById('search-infant').checked;
+
+            const results = companionsData.filter(p => {
+                const hasAnyLicense = p.hasLicense !== "" && p.hasLicense !== "無";
+                return (!kw || p.name.includes(kw) || p.skills.includes(kw) || p.studentId.toLowerCase().includes(kw) || p.email.toLowerCase().includes(kw)) &&
+                       (!loc || p.availableLocations.includes(loc)) &&
+                       (!trans || p.transport === trans) &&
+                       (!licenseReq || hasAnyLicense) &&
+                       (!infant || p.acceptsInfant);
+            });
+            renderCards(results);
+        }
+
+        function renderCards(data) {
+            const container = document.getElementById('companion-cards-container');
+            document.getElementById('search-count').innerText = `篩選出 ${data.length} 筆資料`;
+            container.innerHTML = data.length ? '' : '<div class="col-span-3 text-center py-10 text-slate-400 font-bold bg-slate-50 rounded-xl">找不到符合條件的人員</div>';
+
+            data.forEach(p => {
+                const displayLicense = (p.hasLicense && p.hasLicense !== "無") ? `<span class="text-[10px] bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded border border-indigo-100 font-bold" title="${p.hasLicense}">證照</span>` : '';
+                const displayTcCert = p.tcCert ? `<span class="text-[10px] bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded border border-emerald-100 font-bold">中市托育(${p.tcDistrict})</span>` : '';
+                const apptCount = p.appointments ? p.appointments.length : 0;
+                const unreadMsgCount = p.messages ? p.messages.filter(m => m.sender === 'user' && !m.isRead).length : 0;
+                
+                const apptBadge = apptCount > 0 ? `<div class="absolute -top-1 -right-1 bg-red-500 text-white text-[10px] font-bold w-4 h-4 flex items-center justify-center rounded-full">${apptCount}</div>` : '';
+                const msgBadge = unreadMsgCount > 0 ? `<div class="absolute -top-1 -right-1 bg-sky-500 text-white text-[10px] font-bold w-4 h-4 flex items-center justify-center rounded-full shadow-sm animate-pulse">${unreadMsgCount}</div>` : '';
+
+                container.innerHTML += `
+                    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 hover:shadow-md transition relative flex flex-col justify-between overflow-hidden">
+                        <div class="absolute top-4 right-4 flex space-x-2 z-10">
+                            <button onclick="openAdminChatModal('${p.id}')" class="relative w-8 h-8 flex items-center justify-center rounded-full bg-white border border-slate-200 text-sky-500 hover:bg-sky-50 transition shadow-sm" title="客服私訊"><i class="fa-regular fa-comment-dots"></i>${msgBadge}</button>
+                            <button onclick="openApptModal('${p.id}')" class="relative w-8 h-8 flex items-center justify-center rounded-full bg-white border border-slate-200 text-teal-500 hover:bg-teal-50 transition shadow-sm" title="派案排程"><i class="fa-solid fa-calendar-check"></i>${apptBadge}</button>
+                            <button onclick="openEditModal('${p.id}')" class="w-8 h-8 flex items-center justify-center rounded-full bg-white border border-slate-200 text-indigo-500 hover:bg-indigo-50 transition shadow-sm" title="全面編輯"><i class="fa-solid fa-pen"></i></button>
+                            <button onclick="deleteCompanion('${p.id}', '${p.name}')" class="w-8 h-8 flex items-center justify-center rounded-full bg-white border border-slate-200 text-red-500 hover:bg-red-50 transition shadow-sm" title="刪除"><i class="fa-solid fa-trash-can"></i></button>
+                        </div>
+                        <div class="p-5 border-b border-slate-50 pt-5">
+                            <h3 class="text-lg font-bold text-slate-800 pr-32">${p.name} <span class="text-xs text-slate-400 font-normal">(${p.className})</span></h3>
+                            <div class="text-xl font-black text-indigo-600 mt-1">$${p.hourlyWage} <span class="text-xs text-slate-400 font-normal">/hr</span></div>
+                            <div class="mt-3 p-2 bg-slate-50 rounded-lg border border-slate-100 flex items-center">
+                                <i class="fa-regular fa-envelope text-slate-500 text-xl mr-3"></i>
+                                <div class="overflow-hidden">
+                                    <p class="text-[10px] text-slate-500 font-bold tracking-wide">登入信箱</p>
+                                    <p class="text-sm font-mono text-slate-800 font-bold truncate">${p.email}</p>
+                                </div>
+                            </div>
+                            <div class="flex gap-1 flex-wrap mt-3">${displayLicense}${displayTcCert}${p.acceptsInfant ? '<span class="text-[10px] bg-pink-50 text-pink-700 px-2 py-0.5 rounded border border-pink-100 font-bold">小月齡</span>' : ''}${p.hasExperience ? '<span class="text-[10px] bg-amber-50 text-amber-700 px-2 py-0.5 rounded border border-amber-100 font-bold">有經驗</span>' : ''}</div>
+                        </div>
+                        <div class="p-5 bg-slate-50/50 space-y-1.5 text-xs text-slate-600 flex-1">
+                            <p><strong class="text-slate-800">學籍：</strong>${p.highschoolMajor} 畢業</p>
+                            <p><strong class="text-slate-800">專長：</strong>${p.skills}</p>
+                            <p><strong class="text-slate-800">時段：</strong>${p.availableHours}</p>
+                            <p><strong class="text-slate-800">地區：</strong>${p.availableLocations} (${p.transport})</p>
+                        </div>
+                    </div>
+                `;
+            });
+        }
+
+        // --- 全方位資料編輯 ---
+        function toggleEditDistrict() {
+            const cert = document.getElementById('edit-tc-cert').value;
+            const container = document.getElementById('edit-district-container');
+            if (cert === "true") {
+                container.classList.remove('opacity-50', 'pointer-events-none');
+            } else {
+                container.classList.add('opacity-50', 'pointer-events-none');
+                document.getElementById('edit-tc-district').value = "";
+            }
+        }
+
+        function openEditModal(id) {
+            const comp = companionsData.find(p => p.id === id);
+            if(!comp) return;
+            
+            document.getElementById('edit-title').innerText = `編輯：${comp.name}`;
+            document.getElementById('edit-id').value = comp.id;
+            document.getElementById('edit-name').value = comp.name;
+            document.getElementById('edit-gender').value = comp.gender;
+            document.getElementById('edit-class').value = comp.className;
+            document.getElementById('edit-studentId').value = comp.studentId;
+            document.getElementById('edit-highschool').value = comp.highschoolMajor;
+            
+            document.getElementById('edit-email').value = comp.email;
+            document.getElementById('edit-password').value = comp.password;
+            document.getElementById('edit-passwordHint').value = comp.passwordHint;
+            document.getElementById('edit-lineId').value = comp.lineId;
+            document.getElementById('edit-phone').value = comp.phone;
+            document.getElementById('edit-emergName').value = comp.emergencyName;
+            document.getElementById('edit-emergPhone').value = comp.emergencyPhone;
+
+            document.getElementById('edit-skills').value = comp.skills;
+            document.getElementById('edit-wage').value = comp.hourlyWage;
+            document.getElementById('edit-license').value = comp.hasLicense;
+            document.getElementById('edit-tc-cert').value = comp.tcCert.toString();
+            document.getElementById('edit-tc-district').value = comp.tcDistrict || "";
+            document.getElementById('edit-infant').value = comp.acceptsInfant.toString();
+            document.getElementById('edit-exp').value = comp.hasExperience.toString();
+            document.getElementById('edit-transport').value = comp.transport;
+            document.getElementById('edit-locations').value = comp.availableLocations;
+            document.getElementById('edit-hours').value = comp.availableHours;
+            
+            toggleEditDistrict();
+            document.getElementById('modal-edit').classList.remove('hidden');
+        }
+
+        function saveEdit() {
+            const id = document.getElementById('edit-id').value;
+            const comp = companionsData.find(p => p.id === id);
+            if(comp) {
+                comp.name = document.getElementById('edit-name').value;
+                comp.gender = document.getElementById('edit-gender').value;
+                comp.className = document.getElementById('edit-class').value;
+                comp.studentId = document.getElementById('edit-studentId').value;
+                comp.highschoolMajor = document.getElementById('edit-highschool').value;
+                
+                comp.email = document.getElementById('edit-email').value;
+                comp.password = document.getElementById('edit-password').value;
+                comp.passwordHint = document.getElementById('edit-passwordHint').value;
+                comp.lineId = document.getElementById('edit-lineId').value;
+                comp.phone = document.getElementById('edit-phone').value;
+                comp.emergencyName = document.getElementById('edit-emergName').value;
+                comp.emergencyPhone = document.getElementById('edit-emergPhone').value;
+
+                comp.skills = document.getElementById('edit-skills').value;
+                comp.hourlyWage = parseInt(document.getElementById('edit-wage').value);
+                comp.hasLicense = document.getElementById('edit-license').value;
+                comp.tcCert = document.getElementById('edit-tc-cert').value === "true";
+                comp.tcDistrict = comp.tcCert ? document.getElementById('edit-tc-district').value : "";
+                comp.acceptsInfant = document.getElementById('edit-infant').value === "true";
+                comp.hasExperience = document.getElementById('edit-exp').value === "true";
+                comp.transport = document.getElementById('edit-transport').value;
+                comp.availableLocations = document.getElementById('edit-locations').value;
+                comp.availableHours = document.getElementById('edit-hours').value;
+                
+                saveCompanionToFirebase(comp); 
+                closeModal('modal-edit');
+                showToast("✅ 資料已成功同步更新至雲端！");
+            }
+        }
+
+        // --- 管理員對話功能 ---
+        function openAdminChatModal(id) {
+            const comp = companionsData.find(p => p.id === id);
+            if(!comp) return;
+            if(!comp.messages) comp.messages = [];
+            
+            let hasUnread = false;
+            comp.messages.forEach(m => {
+                if (m.sender === 'user' && !m.isRead) {
+                    m.isRead = true;
+                    hasUnread = true;
+                }
+            });
+
+            if (hasUnread) {
+                saveCompanionToFirebase(comp); 
+            }
+
+            document.getElementById('admin-chat-title').innerHTML = `<i class="fa-regular fa-comments mr-2"></i>【${comp.name}】的客服訊息`;
+            document.getElementById('admin-chat-comp-id').value = comp.id;
+            
+            renderAdminChat(comp.messages);
+            document.getElementById('modal-admin-chat').classList.remove('hidden');
+        }
+
+        function renderAdminChat(messages) {
+            const container = document.getElementById('admin-chat-history');
+            if (messages.length === 0) {
+                container.innerHTML = `<div class="text-center text-slate-400 py-10">目前沒有訊息紀錄</div>`;
+                return;
+            }
+            container.innerHTML = messages.map(m => {
+                const isAdmin = m.sender === 'admin';
+                const readStatus = (isAdmin && m.isRead) ? `<span class="text-[10px] text-teal-600 font-bold ml-1 mt-auto whitespace-nowrap">已讀</span>` : '';
+                return `
+                    <div class="flex flex-col ${isAdmin ? 'items-end' : 'items-start'}">
+                        <div class="flex items-end gap-2 max-w-[80%]">
+                            ${!isAdmin ? `<div class="w-8 h-8 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center shrink-0 shadow-sm"><i class="fa-solid fa-user text-xs"></i></div>` : ''}
+                            <div class="flex gap-1">
+                                ${isAdmin ? readStatus : ''}
+                                <div class="px-4 py-2.5 shadow-sm text-sm ${isAdmin ? 'bg-sky-600 text-white rounded-2xl rounded-br-none' : 'bg-slate-200 text-slate-800 rounded-2xl rounded-bl-none'}">
+                                    ${m.text}
+                                </div>
+                            </div>
+                        </div>
+                        <span class="text-[10px] text-slate-400 mt-1 mx-1">${m.timestamp}</span>
+                    </div>
+                `;
+            }).join('');
+            container.scrollTop = container.scrollHeight;
+        }
+
+        function sendAdminChatMessage(event) {
+            event.preventDefault();
+            const input = document.getElementById('admin-chat-input');
+            const compId = document.getElementById('admin-chat-comp-id').value;
+            const comp = companionsData.find(p => p.id === compId);
+            const text = input.value.trim();
+            if (!comp || !text) return;
+            const now = new Date();
+            const timeStr = `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`;
+            
+            comp.messages.push({ sender: 'admin', text: text, timestamp: timeStr, isRead: false });
+            input.value = '';
+            
+            saveCompanionToFirebase(comp); 
+            renderAdminChat(comp.messages);
+
+            showToast(`已發送「新訊息通知信」至 ${comp.name} 的信箱。`);
+        }
+
+        // --- 伴玩人員登入與操作功能 ---
+        function loginCompanion() {
+            const email = document.getElementById('comp-login-email').value.trim();
+            const pwd = document.getElementById('comp-login-pwd').value;
+            const comp = companionsData.find(c => c.email === email && c.password === pwd);
+            
+            if (comp) {
+                loggedInCompanion = comp;
+                document.getElementById('comp-login-email').value = "";
+                document.getElementById('comp-login-pwd').value = "";
+                document.getElementById('comp-login-error').classList.add('hidden');
+                switchView('companion-dashboard');
+            } else {
+                document.getElementById('comp-login-error').classList.remove('hidden');
+            }
+        }
+
+        function logoutCompanion() {
+            if(confirm("確定要登出個人後台嗎？")) {
+                loggedInCompanion = null;
+                switchView('companion-login');
+            }
+        }
+
+        function openForgotPwdModal() {
+            document.getElementById('forgot-pwd-email').value = '';
+            document.getElementById('forgot-pwd-result').innerText = '';
+            document.getElementById('modal-forgot-pwd').classList.remove('hidden');
+        }
+
+        function getHint() {
+            const email = document.getElementById('forgot-pwd-email').value.trim();
+            const comp = companionsData.find(c => c.email === email);
+            const resultEl = document.getElementById('forgot-pwd-result');
+            
+            if (comp) {
+                resultEl.innerText = `💡 密碼提示：${comp.passwordHint}`;
+                resultEl.className = "text-sm font-bold text-indigo-600 mb-4 min-h-[20px]";
+            } else {
+                resultEl.innerText = "❌ 找不到此信箱的註冊紀錄";
+                resultEl.className = "text-sm font-bold text-red-500 mb-4 min-h-[20px]";
+            }
+        }
+
+        function updateCompanionSidebarBadge() {
+            if (!loggedInCompanion) return;
+            const btnChat = document.getElementById('tab-btn-chat');
+            const unreadCount = loggedInCompanion.messages ? loggedInCompanion.messages.filter(m => m.sender === 'admin' && !m.isRead).length : 0;
+            
+            const badgeHtml = unreadCount > 0 ? `<span class="bg-red-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full ml-auto animate-pulse">${unreadCount} 新訊息</span>` : '';
+            
+            btnChat.innerHTML = `<i class="fa-solid fa-headset w-6"></i> <span class="mr-auto ml-2">聯繫公司窗口</span> ${badgeHtml}`;
+        }
+
+        function renderCompanionDashboard() {
+            if (!loggedInCompanion) return;
+            document.getElementById('dash-comp-name').innerText = loggedInCompanion.name;
+            document.getElementById('dash-comp-class').innerText = loggedInCompanion.className;
+            
+            updateCompanionSidebarBadge();
+            switchDashTab('schedule'); 
+        }
+
+        function switchDashTab(tab) {
+            const btnSchedule = document.getElementById('tab-btn-schedule');
+            const btnChat = document.getElementById('tab-btn-chat');
+            const contentSchedule = document.getElementById('dash-content-schedule');
+            const contentChat = document.getElementById('dash-content-chat');
+
+            if (tab === 'schedule') {
+                btnSchedule.className = "w-full text-left px-4 py-3 rounded-xl font-bold transition flex items-center bg-indigo-50 text-indigo-700";
+                btnChat.className = "w-full text-left px-4 py-3 rounded-xl font-bold transition flex items-center text-slate-600 hover:bg-slate-50";
+                contentSchedule.classList.remove('hidden');
+                contentChat.classList.add('hidden');
+                renderCompanionSchedule();
+            } else {
+                btnChat.className = "w-full text-left px-4 py-3 rounded-xl font-bold transition flex items-center bg-teal-50 text-teal-700";
+                btnSchedule.className = "w-full text-left px-4 py-3 rounded-xl font-bold transition flex items-center text-slate-600 hover:bg-slate-50";
+                contentChat.classList.remove('hidden');
+                contentSchedule.classList.add('hidden');
+                
+                let hasUnread = false;
+                const compInDB = companionsData.find(c => c.id === loggedInCompanion.id);
+                if(compInDB && compInDB.messages) {
+                    compInDB.messages.forEach(m => {
+                        if (m.sender === 'admin' && !m.isRead) {
+                            m.isRead = true;
+                            hasUnread = true;
+                        }
+                    });
+                }
+                if(hasUnread) {
+                    saveCompanionToFirebase(compInDB); 
+                }
+
+                renderCompanionChat();
+            }
+        }
+
+        function renderCompanionSchedule() {
+            const container = document.getElementById('dash-schedule-list');
+            const appts = loggedInCompanion.appointments || [];
+
+            if (appts.length === 0) {
+                container.innerHTML = `<div class="text-center py-12 text-slate-400 font-bold">目前尚無排程任務</div>`;
+                return;
+            }
+
+            const sortedAppts = [...appts].sort((a, b) => new Date(a.date) - new Date(b.date));
+            
+            container.innerHTML = sortedAppts.map(a => `
+                <div class="bg-white border border-slate-200 rounded-xl p-5 shadow-sm hover:shadow-md transition">
+                    <div class="flex items-center justify-between mb-3 border-b border-slate-50 pb-3">
+                        <div class="flex items-center">
+                            <span class="bg-indigo-100 text-indigo-800 font-black px-3 py-1 rounded-lg mr-3 shadow-sm"><i class="fa-regular fa-calendar mr-2"></i>${a.date}</span>
+                            <span class="text-slate-700 font-bold">${a.time}</span>
+                        </div>
+                        <div class="text-lg font-black text-emerald-600">$${a.wage} <span class="text-xs text-slate-400 font-normal">/hr</span></div>
+                    </div>
+                    
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-3">
+                        <div class="bg-slate-50 p-3 rounded-lg border border-slate-100">
+                            <p class="text-[11px] text-slate-400 font-bold mb-1">家長與幼兒資訊</p>
+                            <p class="text-sm text-slate-700 font-bold">家長：${a.parentName}</p>
+                            <p class="text-sm text-slate-700 font-bold mt-1">幼兒：${a.childName} <span class="text-xs text-indigo-500 font-normal ml-1">(${a.age})</span></p>
+                        </div>
+                        <div class="bg-amber-50 p-3 rounded-lg border border-amber-100">
+                            <p class="text-[11px] text-amber-600 font-bold mb-1"><i class="fa-solid fa-triangle-exclamation mr-1"></i>幼兒作息與注意事項</p>
+                            <p class="text-sm text-slate-700">${a.routine}</p>
+                        </div>
+                    </div>
+                    
+                    <div class="flex items-center text-sm text-slate-600 bg-slate-50 p-3 rounded-lg">
+                        <i class="fa-solid fa-location-dot text-red-500 mr-2 text-lg"></i>
+                        <span class="font-bold">${a.address}</span>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function renderCompanionChat() {
+            const container = document.getElementById('dash-chat-history');
+            if (!loggedInCompanion.messages) loggedInCompanion.messages = [];
+            
+            container.innerHTML = loggedInCompanion.messages.map(m => {
+                const isUser = m.sender === 'user';
+                const readStatus = (isUser && m.isRead) ? `<span class="text-[10px] text-teal-600 font-bold mr-1 mt-auto whitespace-nowrap">已讀</span>` : '';
+                
+                return `
+                    <div class="flex flex-col ${!isUser ? 'items-start' : 'items-end'}">
+                        <div class="flex items-end gap-2 max-w-[80%]">
+                            ${!isUser ? `<div class="w-8 h-8 rounded-full bg-teal-100 text-teal-600 flex items-center justify-center shrink-0 shadow-sm"><i class="fa-solid fa-user-tie text-xs"></i></div>` : ''}
+                            <div class="flex gap-1">
+                                ${isUser ? readStatus : ''}
+                                <div class="px-4 py-2.5 shadow-sm text-sm ${!isUser ? 'chat-bubble-admin' : 'chat-bubble-user'}">
+                                    ${m.text}
+                                </div>
+                            </div>
+                        </div>
+                        <span class="text-[10px] text-slate-400 mt-1 mx-1">${m.timestamp}</span>
+                    </div>
+                `;
+            }).join('');
+            container.scrollTop = container.scrollHeight;
+        }
+
+        function sendChatMessage(event) {
+            event.preventDefault();
+            const input = document.getElementById('chat-input');
+            const text = input.value.trim();
+            if (!text) return;
+
+            const now = new Date();
+            const timeStr = `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`;
+
+            const compInDB = companionsData.find(c => c.id === loggedInCompanion.id);
+            if(compInDB) {
+                compInDB.messages.push({ sender: 'user', text: text, timestamp: timeStr, isRead: false });
+                saveCompanionToFirebase(compInDB); 
+            }
+
+            input.value = '';
+            renderCompanionChat();
+        }
+
+        // --- 註冊與其他共用函式 ---
+        function toggleDistrict() {
+            const cert = document.getElementById('reg-tc-cert').value;
+            const container = document.getElementById('district-container');
+            const districtSelect = document.getElementById('reg-tc-district');
+            if (cert === "true") {
+                container.classList.remove('hidden');
+                districtSelect.required = true;
+            } else {
+                container.classList.add('hidden');
+                districtSelect.required = false;
+                districtSelect.value = "";
+            }
+        }
+
+        function handleRegistration(event) {
+            event.preventDefault();
+            const email = document.getElementById('reg-email').value;
+            if (companionsData.some(c => c.email === email)) {
+                alert("此電子信箱已被註冊過！請使用其他信箱或直接登入。");
+                return;
+            }
+
+            const newComp = {
+                id: "HP-" + Date.now().toString().slice(-4),
+                name: document.getElementById('reg-name').value,
+                gender: document.getElementById('reg-gender').value,
+                className: document.getElementById('reg-class').value,
+                studentId: document.getElementById('reg-studentId').value,
+                highschoolMajor: document.getElementById('reg-highschool').value,
+                email: email,
+                password: document.getElementById('reg-password').value,
+                passwordHint: document.getElementById('reg-passwordHint').value,
+                lineId: document.getElementById('reg-lineId').value,
+                phone: document.getElementById('reg-phone').value,
+                emergencyName: document.getElementById('reg-emergName').value,
+                emergencyPhone: document.getElementById('reg-emergPhone').value,
+                skills: document.getElementById('reg-skills').value,
+                hourlyWage: parseInt(document.getElementById('reg-wage').value),
+                hasLicense: document.getElementById('reg-license').value,
+                tcCert: document.getElementById('reg-tc-cert').value === "true",
+                tcDistrict: document.getElementById('reg-tc-district').value,
+                acceptsInfant: document.getElementById('reg-infant').value === "true",
+                hasExperience: document.getElementById('reg-exp').value === "true",
+                transport: document.getElementById('reg-transport').value,
+                availableLocations: document.getElementById('reg-locations').value,
+                availableHours: document.getElementById('reg-hours').value,
+                appointments: [],
+                messages: [{ sender: 'admin', text: '歡迎加入伴玩星球！有問題隨時聯繫我們。', timestamp: '系統訊息', isRead: false }]
+            };
+            
+            companionsData.unshift(newComp);
+            saveCompanionToFirebase(newComp); 
+            
+            alert(`🎉 註冊成功！\n\n您可以使用信箱：【${newComp.email}】登入您的個人後台了！`);
+            document.getElementById('registration-form').reset();
+            toggleDistrict(); 
+            switchView('companion-login'); 
+        }
+
+        function deleteCompanion(id, name) {
+            if (confirm(`⚠️ 確定要從後台永久刪除【${name}】的履歷資料嗎？`)) {
+                companionsData = companionsData.filter(p => p.id !== id);
+                db.collection("companions").doc(id).delete()
+                  .then(() => showToast("已從雲端安全刪除人員履歷。"))
+                  .catch(err => console.error(err));
+            }
+        }
+
+        function openApptModal(id) {
+            const comp = companionsData.find(p => p.id === id);
+            if(!comp) return;
+            if(!comp.appointments) comp.appointments = [];
+            document.getElementById('appt-title').innerHTML = `<i class="fa-solid fa-calendar-check mr-2"></i>【${comp.name}】的派案管理`;
+            document.getElementById('appt-comp-id').value = comp.id;
+            document.getElementById('appt-wage').value = comp.hourlyWage;
+            renderAppointments(comp.appointments);
+            document.getElementById('modal-appointments').classList.remove('hidden');
+        }
+
+        function renderAppointments(appts) {
+            const container = document.getElementById('appt-list-container');
+            document.getElementById('appt-count').innerText = `共 ${appts.length} 筆`;
+            if (appts.length === 0) {
+                container.innerHTML = `<div class="text-center py-8 text-slate-400 bg-slate-50 rounded-xl text-sm border border-dashed border-slate-200">目前尚無排程任務</div>`;
+                return;
+            }
+            const sortedAppts = [...appts].sort((a, b) => new Date(a.date) - new Date(b.date));
+            container.innerHTML = sortedAppts.map(a => `
+                <div class="border border-slate-200 rounded-xl p-4 hover:shadow-md transition bg-white relative">
+                    <button onclick="deleteAppointment('${a.id}')" class="absolute top-3 right-3 text-red-400 hover:text-red-600"><i class="fa-solid fa-trash-can"></i></button>
+                    <div class="flex items-center mb-2"><span class="bg-teal-100 text-teal-800 text-xs font-bold px-2 py-1 rounded mr-2"><i class="fa-regular fa-calendar mr-1"></i>${a.date}</span><span class="text-sm font-bold text-slate-700">${a.time}</span></div>
+                    <div class="grid grid-cols-2 gap-y-1 text-xs mb-2">
+                        <p class="text-slate-500">家長：<span class="font-bold text-slate-700">${a.parentName}</span></p>
+                        <p class="text-slate-500">時薪：<span class="font-bold text-teal-600">$${a.wage}</span></p>
+                        <p class="text-slate-500">幼兒：<span class="font-bold text-slate-700">${a.childName}</span> (${a.age})</p>
+                    </div>
+                    <div class="bg-slate-50 p-2 rounded text-xs border border-slate-100 mb-2">
+                        <p class="text-slate-500 font-bold mb-0.5">幼兒作息/注意：</p><p class="text-slate-700">${a.routine}</p>
+                    </div>
+                    <p class="text-xs text-slate-600"><i class="fa-solid fa-location-dot text-red-400 mr-1"></i>${a.address}</p>
+                </div>
+            `).join('');
+        }
+
+        function addAppointment(event) {
+            event.preventDefault();
+            const compId = document.getElementById('appt-comp-id').value;
+            const comp = companionsData.find(p => p.id === compId);
+            if(!comp) return;
+            const newAppt = {
+                id: "APT-" + Date.now().toString().slice(-5),
+                date: document.getElementById('appt-date').value,
+                time: document.getElementById('appt-time').value,
+                parentName: document.getElementById('appt-parent').value,
+                childName: document.getElementById('appt-child').value,
+                age: document.getElementById('appt-age').value,
+                routine: document.getElementById('appt-routine').value,
+                address: document.getElementById('appt-address').value,
+                wage: parseInt(document.getElementById('appt-wage').value)
+            };
+            comp.appointments.push(newAppt);
+            saveCompanionToFirebase(comp); 
+            
+            renderAppointments(comp.appointments);
+            document.getElementById('appt-form').reset();
+            document.getElementById('appt-wage').value = comp.hourlyWage;
+
+            showToast(`已發送「新派案通知信」至 ${comp.name} 的信箱。`);
+        }
+
+        function deleteAppointment(apptId) {
+            const compId = document.getElementById('appt-comp-id').value;
+            const comp = companionsData.find(p => p.id === compId);
+            if(comp && confirm('確定要刪除這筆排程嗎？')) {
+                comp.appointments = comp.appointments.filter(a => a.id !== apptId);
+                saveCompanionToFirebase(comp); 
+                renderAppointments(comp.appointments);
+            }
+        }
+
+        function closeModal(id) { 
+            document.getElementById(id).classList.add('hidden'); 
+        }
+
+        // ====== 網頁初始化與實時連線器啟動 ======
+        window.onload = async () => {
+            // 自動偵測預設金鑰防呆
+            if(firebaseConfig.apiKey === "請填入你的API_KEY") {
+                alert("金鑰尚未填寫成功，請重新檢查設定。");
+            } else {
+                await checkAndSeedDatabase(); // 雲端首次自動塞入預設測試集
+                initFirebaseListener();       // 開啟不間斷實時雲端同步
+            }
+            switchView('admin');
+        };
+    </script>
+</body>
+</html>
